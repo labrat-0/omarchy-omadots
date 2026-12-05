@@ -5,12 +5,14 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// OmaDots: one panel for how the desktop looks. It holds no state of its own
-// beyond three saved numbers; it drives two other plugins over their IPC
-// targets, so each still works on its own:
-//   Dot Matrice (io.github.labrat-0.dot-matrice)  dot colour, brightness, glow, waves
+// OmaDots: one panel for how the desktop looks. It drives two other plugins
+// over their IPC targets, so each still works on its own:
+//   Dot Matrice (io.github.labrat-0.dot-matrice)  colour, density, brightness,
+//                                                 cursor glow, waves, colour per workspace
 //   OmaFade     (io.github.labrat-0.omafade)      window opacity and borders
-// A missing plugin just greys out its section with a hint.
+// plus Omarchy's animations switch. Its only state is the dot settings, saved
+// in its own bar entry and pushed to the wallpaper when OmaDots first hears
+// from it. A missing plugin just greys out its section with a hint.
 BarWidget {
   id: root
 
@@ -19,7 +21,7 @@ BarWidget {
   // is open and sends changes, the latest value per command, one at a time.
   readonly property string dotsId: "io.github.labrat-0.dot-matrice"
   readonly property string fadeId: "io.github.labrat-0.omafade"
-  property var dots: null      // { brightness, glow, waves, animationsOn, colorName, palette, themeActive }
+  property var dots: null      // { brightness, glow, waves, density, workspaceColors, animationsOn, colorName, palette, themeActive }
   property var fade: null      // { level, opaque, hasWindow, targetIsVideo, globalBorderless, classText }
   property bool popupOpen: false
   property bool pushedSaved: false
