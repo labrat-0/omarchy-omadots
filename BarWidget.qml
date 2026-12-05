@@ -5,7 +5,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// OmaLook: one panel for how the desktop looks. It holds no state of its own
+// OmaDots: one panel for how the desktop looks. It holds no state of its own
 // beyond three saved numbers; it drives two other plugins over their IPC
 // targets, so each still works on its own:
 //   Dot Matrice (io.github.labrat-0.dot-matrice)  dot colour, brightness, glow, waves
@@ -14,7 +14,7 @@ import qs.Ui
 BarWidget {
   id: root
 
-  // Omarchy lets a plugin reach only its own service, so OmaLook talks to the
+  // Omarchy lets a plugin reach only its own service, so OmaDots talks to the
   // other two through their IPC targets: it polls their state while the panel
   // is open and sends changes, the latest value per command, one at a time.
   readonly property string dotsId: "io.github.labrat-0.dot-matrice"
@@ -38,11 +38,12 @@ BarWidget {
     for (var k in d.palette) if (/^[a-z-]{1,24}$/.test(k) && /^#[0-9a-f]{6}$/i.test(String(d.palette[k]))) palette[k] = d.palette[k]
     var next = {
       brightness: num(d.brightness, 2.6, 0.5, 5), glow: num(d.glow, 0.35, 0, 1), waves: num(d.waves, 0, 0, 1),
+      density: ["fine", "normal", "wide"].indexOf(d.density) >= 0 ? d.density : "normal",
       animationsOn: d.animationsOn === true, themeActive: d.themeActive === true,
       colorName: palette[d.color] ? d.color : "white", palette: palette
     }
     // Keep what the user is dragging; the reply may be from before the drag.
-    if (dots && pendingFor(dotsId)) { next.brightness = dots.brightness; next.glow = dots.glow; next.waves = dots.waves }
+    if (dots && pendingFor(dotsId)) { next.brightness = dots.brightness; next.glow = dots.glow; next.waves = dots.waves; next.density = dots.density }
     var first = dots === null
     dots = next
     if (first) pushSaved()
@@ -94,6 +95,13 @@ BarWidget {
     var method = key === "brightness" ? "setBrightness" : key === "glow" ? "setGlow" : "setWaves"
     send(dotsId, method, Math.round(value * 100) / 100)
   }
+  function setDensity(name) {
+    if (!dots || ["fine", "normal", "wide"].indexOf(name) < 0) return
+    var copy = Object.assign({}, dots); copy.density = name; dots = copy
+    send(dotsId, "setDensity", name)
+    var api = bar && bar.shell
+    if (api && typeof api.updateEntryInline === "function") api.updateEntryInline("labrat.omadots", { dotDensity: name })
+  }
   function setLevel(v) {
     if (!fade) return
     var copy = Object.assign({}, fade); copy.level = Math.round(v); copy.opaque = false; fade = copy
@@ -102,7 +110,7 @@ BarWidget {
 
   // The saved look lives in this widget's own bar entry (shell.json). The
   // wallpaper starts from its defaults, so the saved values are pushed to it
-  // whenever OmaLook first hears from it.
+  // whenever OmaDots first hears from it.
   function savedNumber(key, fallback, lo, hi) { return num(setting(key, fallback), fallback, lo, hi) }
   function pushSaved() {
     if (!dots || pushedSaved) return
@@ -110,11 +118,13 @@ BarWidget {
     setDots("brightness", savedNumber("dotBrightness", 2.6, 0.5, 5))
     setDots("glow", savedNumber("dotGlow", 0.35, 0, 1))
     setDots("waves", savedNumber("dotWaves", 0, 0, 1))
+    var density = String(setting("dotDensity", "normal"))
+    if (density !== "normal") setDensity(density)
   }
   function save(key, value) {
     var api = bar && bar.shell
     var entry = ({}); entry[key] = Math.round(value * 100) / 100
-    if (api && typeof api.updateEntryInline === "function") api.updateEntryInline("labrat.omalook", entry)
+    if (api && typeof api.updateEntryInline === "function") api.updateEntryInline("labrat.omadots", entry)
   }
 
   function refresh() {
@@ -160,7 +170,7 @@ BarWidget {
     var parts = []
     if (dotsReady) parts.push(titleCase(dots.colorName) + " dots")
     if (fadeReady) parts.push(video ? "video, solid" : (fade.opaque ? "opaque" : fade.level + "% window"))
-    return "OmaLook" + (parts.length ? " · " + parts.join(" · ") : "")
+    return "OmaDots" + (parts.length ? " · " + parts.join(" · ") : "")
   }
 
   function close() { popupOpen = false }
@@ -226,7 +236,7 @@ BarWidget {
         Text {
           id: headTitle
           textFormat: Text.PlainText
-          text: "OMALOOK"
+          text: "OMADOTS"
           color: root.ink
           font.family: root.face
           font.pixelSize: Style.font.caption
@@ -239,7 +249,7 @@ BarWidget {
           width: parent.width - headTitle.width - Style.space(10)
           horizontalAlignment: Text.AlignRight
           textFormat: Text.PlainText
-          text: root.tooltipText.replace(/^OmaLook( · )?/, "").toUpperCase()
+          text: root.tooltipText.replace(/^OmaDots( · )?/, "").toUpperCase()
           color: root.accent
           font.family: root.face
           font.pixelSize: Style.font.caption - 1
@@ -302,6 +312,21 @@ BarWidget {
         }
 
         Caption { id: colorName; property string hovered: ""; text: (hovered || (root.dots ? root.dots.colorName : "")).replace(/-/g, " ").toUpperCase(); color: root.accent }
+
+        Row {
+          width: parent.width
+          spacing: Style.space(4)
+          Repeater {
+            model: ["fine", "normal", "wide"]
+            Chip {
+              required property string modelData
+              width: (parent.width - Style.space(4) * 2) / 3
+              text: modelData.toUpperCase()
+              lit: root.dots && root.dots.density === modelData
+              onClicked: root.setDensity(modelData)
+            }
+          }
+        }
 
         SliderRow {
           label: "BRIGHT"
