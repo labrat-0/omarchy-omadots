@@ -2,9 +2,12 @@
 
 One small panel for how your Omarchy desktop looks.
 
-<p align="center"><img src="demo.webp" alt="OmaDots switching colors: the dot clusters, the panel accent and the whole wallpaper change together" width="540"></p>
+<p align="center"><img src="in-action.webp" alt="OmaDots in use: an editor and a browser at 70% opacity with the dot grid glowing through them, the cursor trail, and the OmaDots panel in teal" width="760"></p>
 
-[Watch the full-quality clip (demo.mp4)](demo.mp4)
+[Watch the 40-second reel (in-action.mp4)](in-action.mp4): see-through windows over the dots,
+switching colors and opacity, then the trail on a bare desktop.
+
+<p align="center"><img src="demo.webp" alt="OmaDots switching colors: the dot clusters, the panel accent and the whole wallpaper change together" width="420"></p>
 
 - **Dots** ([Dot Matrice](https://github.com/labrat-0/omarchy-dot-matrice)): color by name,
   density (fine, normal, wide), brightness (dims grid and trail together) and the trail glow.
