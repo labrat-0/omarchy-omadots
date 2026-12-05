@@ -3,7 +3,7 @@ import qs.Commons
 import qs.Commons as Commons
 
 // A dot-meter slider: a row of small dots that light up to the value in the
-// accent colour, like an LED level meter, brightening toward the current
+// accent color, like an LED level meter, brightening toward the current
 // value, which is marked by a larger dot and a short tick. Made of the same
 // dots as the wallpaper. Drag, scroll, or right-click to reset.
 Item {

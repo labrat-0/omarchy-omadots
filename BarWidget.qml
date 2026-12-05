@@ -7,12 +7,12 @@ import qs.Ui
 
 // OmaDots: one panel for how the desktop looks. It drives two other plugins
 // over their IPC targets, so each still works on its own:
-//   Dot Matrice (io.github.labrat-0.dot-matrice)  colour, density, brightness,
-//                                                 cursor glow, waves, colour per workspace
+//   Dot Matrice (io.github.labrat-0.dot-matrice)  color, density, brightness,
+//                                                 cursor glow, waves, color per workspace
 //   OmaFade     (io.github.labrat-0.omafade)      window opacity and borders
 // plus Omarchy's animations switch. Its only state is the dot settings, saved
 // in its own bar entry and pushed to the wallpaper when OmaDots first hears
-// from it. A missing plugin just greys out its section with a hint.
+// from it. A missing plugin just grays out its section with a hint.
 BarWidget {
   id: root
 
@@ -199,6 +199,20 @@ BarWidget {
     return "OmaDots" + (parts.length ? " · " + parts.join(" · ") : "")
   }
 
+  // Live preview of a hovered color on the wallpaper; "" clears it. Refreshed
+  // while the pointer stays, because the wallpaper drops a stale preview.
+  property string previewing: ""
+  function previewColor(name) {
+    if (name === previewing) return
+    previewing = name
+    send(dotsId, "setPreview", name === "" ? "off" : name)
+  }
+  Timer {
+    interval: 2500; repeat: true; running: root.previewing !== ""
+    onTriggered: root.send(root.dotsId, "setPreview", root.previewing)
+  }
+  onPopupOpenChanged: if (!popupOpen) previewColor("")
+
   function close() { popupOpen = false }
   function open() { popupOpen = true; refresh() }
   function toggle() { popupOpen ? close() : open() }
@@ -296,8 +310,9 @@ BarWidget {
         width: parent.width
         spacing: Style.space(7)
 
-        // Swatches share the full width: equal cells, centred, each dot and its
-        // glow kept inside its own cell so nothing spills past the edges.
+        // Colors as tiny 3x3 dot clusters, a piece of the wallpaper in each
+        // color. The selected one is fully lit and underlined; the rest sit
+        // dim. Hovering one lights it and previews it on the live wallpaper.
         Row {
           id: swatchRow
           readonly property var names: root.dots && root.dots.palette ? Object.keys(root.dots.palette) : []
@@ -309,38 +324,47 @@ BarWidget {
               id: swatch
               required property string modelData
               readonly property bool current: root.dots && root.dots.colorName === modelData
+              readonly property bool hovered: swatchMouse.containsMouse
               readonly property color tone: root.dots ? root.dots.palette[modelData] : "white"
-              readonly property real size: Math.min(swatchRow.cell - 2, Style.space(18))
+              readonly property real dot: Math.max(2, Math.floor((swatchRow.cell - 6) / 4.2))
               width: swatchRow.cell
-              height: size
-              Rectangle {   // glow behind the current or hovered colour
-                anchors.centerIn: parent
-                width: swatch.size; height: width; radius: width / 2
-                color: swatch.tone
-                opacity: swatch.current ? 0.25 : (swatchMouse.containsMouse ? 0.14 : 0)
-              }
-              Rectangle {
-                anchors.centerIn: parent
-                width: swatch.current ? swatch.size * 0.78 : swatch.size * 0.5
-                height: width; radius: width / 2
-                color: swatch.current ? "transparent" : swatch.tone
-                border.width: swatch.current ? 1.5 : 0
-                border.color: swatch.tone
-                Rectangle {
-                  visible: swatch.current
-                  anchors.centerIn: parent
-                  width: parent.width * 0.42; height: width; radius: width / 2
-                  color: swatch.tone
+              height: dot * 3 + 4 + 5
+              Grid {
+                id: cluster
+                columns: 3
+                spacing: Math.max(1, Math.round(swatch.dot * 0.55))
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                opacity: swatch.current ? 1 : (swatch.hovered ? 0.85 : 0.4)
+                Repeater {
+                  model: 9
+                  Rectangle {
+                    width: swatch.dot; height: width; radius: width / 2
+                    color: swatch.tone
+                  }
                 }
+              }
+              Rectangle {   // underline under the selected color
+                visible: swatch.current
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: cluster.bottom
+                anchors.topMargin: 4
+                width: cluster.width
+                height: 2
+                radius: 1
+                color: swatch.tone
               }
               MouseArea {
                 id: swatchMouse
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: if (root.dots) { root.send(root.dotsId, "setColor", swatch.modelData); var c = Object.assign({}, root.dots); c.colorName = swatch.modelData; root.dots = c }
-                onEntered: colorName.hovered = swatch.modelData
-                onExited: if (colorName.hovered === swatch.modelData) colorName.hovered = ""
+                onClicked: if (root.dots) {
+                  root.send(root.dotsId, "setColor", swatch.modelData)
+                  var c = Object.assign({}, root.dots); c.colorName = swatch.modelData; root.dots = c
+                }
+                onEntered: { colorName.hovered = swatch.modelData; root.previewColor(swatch.modelData) }
+                onExited: if (colorName.hovered === swatch.modelData) { colorName.hovered = ""; root.previewColor("") }
               }
             }
           }
@@ -356,7 +380,7 @@ BarWidget {
 
         Chip {
           width: parent.width
-          text: "COLOUR PER WORKSPACE  " + (root.dots && root.dots.workspaceColors ? "ON" : "OFF")
+          text: "COLOR PER WORKSPACE  " + (root.dots && root.dots.workspaceColors ? "ON" : "OFF")
           lit: root.dots && root.dots.workspaceColors
           onClicked: if (root.dots) root.setDotsOption("workspaceColors", "setWorkspaceColors", !root.dots.workspaceColors)
         }
@@ -573,7 +597,7 @@ BarWidget {
             : (partMouse.containsMouse ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.07) : "transparent")
           border.width: lit ? 1 : 0
           border.color: root.accent
-          Rectangle {   // hairline divider between unlit neighbours
+          Rectangle {   // hairline divider between unlit neighbors
             visible: part.index > 0 && !part.lit && seg.current !== seg.options[part.index - 1]
             width: 1; height: parent.height * 0.5
             anchors.verticalCenter: parent.verticalCenter
@@ -611,7 +635,7 @@ BarWidget {
     elide: Text.ElideRight
   }
 
-  // A hairline that fades out at both ends, in the dot colour.
+  // A hairline that fades out at both ends, in the dot color.
   component GlowLine: Rectangle {
     width: parent ? parent.width : 0
     height: 1

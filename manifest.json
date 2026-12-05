@@ -5,7 +5,7 @@
   "version": "0.2.0",
   "author": "mick 'labrat' donahue",
   "license": "MIT",
-  "description": "One panel for how the desktop looks: Dot Matrice colour, density, brightness, cursor glow and waves, OmaFade window transparency and borders, and Omarchy's animations switch.",
+  "description": "One panel for how the desktop looks: Dot Matrice color, density, brightness, cursor glow and waves, OmaFade window transparency and borders, and Omarchy's animations switch.",
   "kinds": [
     "bar-widget"
   ],
