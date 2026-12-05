@@ -261,7 +261,9 @@ BarWidget {
           width: parent.width - headTitle.width - Style.space(10)
           horizontalAlignment: Text.AlignRight
           textFormat: Text.PlainText
-          text: root.tooltipText.replace(/^OmaDots( · )?/, "").toUpperCase()
+          text: ((root.dotsReady ? root.dots.colorName.replace(/-/g, " ") : "")
+                 + (root.dotsReady && root.fadeReady ? " · " : "")
+                 + (root.fadeReady ? (root.video ? "video" : (root.fade.opaque ? "solid" : root.fade.level + "%")) : "")).toUpperCase()
           color: root.accent
           font.family: root.face
           font.pixelSize: Style.font.caption - 1
