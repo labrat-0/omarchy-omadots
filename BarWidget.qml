@@ -39,8 +39,7 @@ BarWidget {
     var next = {
       brightness: num(d.brightness, 2.6, 0.5, 5), glow: num(d.glow, 0.35, 0, 1), waves: num(d.waves, 0, 0, 1),
       density: ["fine", "normal", "wide"].indexOf(d.density) >= 0 ? d.density : "normal",
-      clock: ["off", "center", "corner"].indexOf(d.clock) >= 0 ? d.clock : "off",
-      clock24: d.clock24 !== false, workspaceColors: d.workspaceColors === true,
+      workspaceColors: d.workspaceColors === true,
       animationsOn: d.animationsOn === true, themeActive: d.themeActive === true,
       colorName: palette[d.color] ? d.color : "white", palette: palette
     }
@@ -108,7 +107,7 @@ BarWidget {
   function setDotsOption(key, method, value) {
     if (!dots) return
     var copy = Object.assign({}, dots); copy[key] = value; dots = copy
-    var arg = key === "clock24" ? (value ? "24" : "12") : (typeof value === "boolean" ? (value ? "on" : "off") : value)
+    var arg = typeof value === "boolean" ? (value ? "on" : "off") : value
     send(dotsId, method, arg)
     var saved = ({}); saved["dot" + key.charAt(0).toUpperCase() + key.slice(1)] = value
     var api = bar && bar.shell
@@ -132,9 +131,6 @@ BarWidget {
     setDots("waves", savedNumber("dotWaves", 0, 0, 1))
     var density = String(setting("dotDensity", "normal"))
     if (density !== "normal") setDensity(density)
-    var clock = String(setting("dotClock", "off"))
-    if (clock !== "off") setDotsOption("clock", "setClock", clock)
-    if (setting("dotClock24", true) === false) setDotsOption("clock24", "setClockFormat", false)
     if (setting("dotWorkspaceColors", false) === true) setDotsOption("workspaceColors", "setWorkspaceColors", true)
   }
   function save(key, value) {
@@ -344,28 +340,6 @@ BarWidget {
           }
         }
 
-        // Clock drawn by the dots, and a colour per workspace.
-        Row {
-          width: parent.width
-          spacing: Style.space(4)
-          Repeater {
-            model: ["off", "center", "corner"]
-            Chip {
-              required property string modelData
-              width: (parent.width - Style.space(4) * 3) / 4
-              text: modelData === "off" ? "NO TIME" : modelData.toUpperCase()
-              lit: root.dots && root.dots.clock === modelData && modelData !== "off"
-              onClicked: root.setDotsOption("clock", "setClock", modelData)
-            }
-          }
-          Chip {
-            width: (parent.width - Style.space(4) * 3) / 4
-            text: root.dots && root.dots.clock24 === false ? "12H" : "24H"
-            enabled: root.dots && root.dots.clock !== "off"
-            onClicked: if (root.dots) root.setDotsOption("clock24", "setClockFormat", !root.dots.clock24)
-          }
-        }
-
         Chip {
           width: parent.width
           text: "COLOUR PER WORKSPACE  " + (root.dots && root.dots.workspaceColors ? "ON" : "OFF")
@@ -439,7 +413,7 @@ BarWidget {
         spacing: Style.space(7)
 
         SliderRow {
-          label: root.fade ? (root.fade.classText || "WINDOW").toUpperCase() : "WINDOW"
+          label: "OPACITY"
           valueText: root.video ? "VIDEO" : (root.fade && root.fade.opaque ? "SOLID"
             : Math.round(opacitySlider.dragging ? opacitySlider.liveValue : (root.fade ? root.fade.level : 100)) + "%")
           LookSlider {
