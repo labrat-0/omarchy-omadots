@@ -191,6 +191,19 @@ BarWidget {
     onPressed: function(buttonCode) { root.toggle() }
   }
 
+  // Omarchy's own animations switch (Hyprland animations, blur, shadows).
+  // Waves follow it; the button saves opening a terminal.
+  function toggleAnimations() {
+    if (!dots) return
+    var on = !dots.animationsOn
+    Quickshell.execDetached(["omarchy", "toggle", "animations", on ? "on" : "off"])
+    var c = Object.assign({}, dots); c.animationsOn = on; dots = c
+  }
+
+  readonly property real labelWidth: Style.space(52)
+  readonly property real valueWidth: Style.space(34)
+  readonly property color accent: dotsReady ? dotHex : ink
+
   PopupCard {
     id: popup
     anchorItem: root
@@ -198,93 +211,82 @@ BarWidget {
     owner: root
     open: root.popupOpen
     Aurora { anchors.fill: parent; z: -1; running: root.popupOpen }
-    contentWidth: popup.fittedContentWidth(Style.space(340))
+    contentWidth: popup.fittedContentWidth(Style.space(258))
     contentHeight: popup.fittedContentHeight(column.implicitHeight)
 
     Column {
       id: column
       width: parent.width
-      spacing: Style.space(10)
+      spacing: Style.space(7)
 
-      // ---------------------------------------------------------------- hero
-      Row {
+      // ---------------------------------------------------------------- head
+      Item {
         width: parent.width
-        spacing: Style.space(10)
-
+        implicitHeight: headTitle.implicitHeight
         Text {
+          id: headTitle
           textFormat: Text.PlainText
-          text: "󰏘"
-          color: root.dotsReady ? root.dotHex : root.ink
+          text: "OMALOOK"
+          color: root.ink
           font.family: root.face
-          font.pixelSize: Style.space(26)
-          anchors.verticalCenter: parent.verticalCenter
+          font.pixelSize: Style.font.caption
+          font.bold: true
+          font.letterSpacing: 2.5
         }
-
-        Column {
-          width: parent.width - Style.space(40)
-          spacing: Style.space(2)
+        Text {
+          anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
-          Text {
-            textFormat: Text.PlainText
-            text: "OmaLook"
-            color: root.ink
-            font.family: root.face
-            font.pixelSize: Style.font.subtitle
-            font.bold: true
-          }
-          Text {
-            width: parent.width
-            textFormat: Text.PlainText
-            text: root.tooltipText.replace(/^OmaLook( · )?/, "") || "Dots and windows"
-            color: root.dim
-            font.family: root.face
-            font.pixelSize: Style.font.caption
-            elide: Text.ElideRight
-          }
+          width: parent.width - headTitle.width - Style.space(10)
+          horizontalAlignment: Text.AlignRight
+          textFormat: Text.PlainText
+          text: root.tooltipText.replace(/^OmaLook( · )?/, "").toUpperCase()
+          color: root.accent
+          font.family: root.face
+          font.pixelSize: Style.font.caption - 1
+          font.letterSpacing: 1
+          elide: Text.ElideLeft
         }
       }
+      GlowLine {}
 
       // ---------------------------------------------------------------- dots
-      PanelSectionHeader { text: "DOTS"; foreground: root.ink; fontFamily: root.face }
-
-      Text {
-        visible: !root.dotsReady
-        width: parent.width
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        text: root.dots ? "Switch to the Dot Matrice theme to use these." : "Needs the Dot Matrice wallpaper plugin."
-        color: root.dim
-        font.family: root.face
-        font.pixelSize: Style.font.caption
-      }
+      Caption { text: root.dots ? "SWITCH TO DOT MATRICE TO USE DOTS" : "DOT MATRICE PLUGIN NOT FOUND"; visible: !root.dotsReady }
 
       Column {
         visible: root.dotsReady
         width: parent.width
-        spacing: Style.space(8)
+        spacing: Style.space(7)
 
-        // Colour swatches, by name: the colour is the theme's background.
-        Flow {
-          width: parent.width
-          spacing: Style.space(6)
+        Row {
+          spacing: Style.space(5)
           Repeater {
             model: root.dots && root.dots.palette ? Object.keys(root.dots.palette) : []
-            Rectangle {
+            Item {
               id: swatch
               required property string modelData
               readonly property bool current: root.dots && root.dots.colorName === modelData
-              width: Style.space(26)
+              readonly property color tone: root.dots ? root.dots.palette[modelData] : "white"
+              width: Style.space(17)
               height: width
-              radius: width / 2
-              color: "transparent"
-              border.width: current ? 2 : 1
-              border.color: current ? root.ink : Qt.darker(root.ink, 2.4)
+              Rectangle {   // glow behind the current colour
+                anchors.centerIn: parent
+                width: parent.width * 1.5; height: width; radius: width / 2
+                color: swatch.tone
+                opacity: swatch.current ? 0.22 : (swatchMouse.containsMouse ? 0.12 : 0)
+              }
               Rectangle {
                 anchors.centerIn: parent
-                width: parent.width - Style.space(8)
-                height: width
-                radius: width / 2
-                color: root.dots.palette[swatch.modelData]
+                width: swatch.current ? parent.width : parent.width * 0.62
+                height: width; radius: width / 2
+                color: swatch.current ? "transparent" : swatch.tone
+                border.width: swatch.current ? 2 : 0
+                border.color: swatch.tone
+                Rectangle {
+                  visible: swatch.current
+                  anchors.centerIn: parent
+                  width: parent.width * 0.45; height: width; radius: width / 2
+                  color: swatch.tone
+                }
               }
               MouseArea {
                 id: swatchMouse
@@ -292,31 +294,22 @@ BarWidget {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: if (root.dots) { root.send(root.dotsId, "setColor", swatch.modelData); var c = Object.assign({}, root.dots); c.colorName = swatch.modelData; root.dots = c }
-                onEntered: swatchName.hovered = swatch.modelData
-                onExited: if (swatchName.hovered === swatch.modelData) swatchName.hovered = ""
+                onEntered: colorName.hovered = swatch.modelData
+                onExited: if (colorName.hovered === swatch.modelData) colorName.hovered = ""
               }
             }
           }
         }
 
-        Text {
-          id: swatchName
-          property string hovered: ""
-          textFormat: Text.PlainText
-          text: root.titleCase(hovered || (root.dots ? root.dots.colorName : ""))
-          color: root.dim
-          font.family: root.face
-          font.pixelSize: Style.font.caption
-        }
+        Caption { id: colorName; property string hovered: ""; text: (hovered || (root.dots ? root.dots.colorName : "")).replace(/-/g, " ").toUpperCase(); color: root.accent }
 
-        LookRow {
-          label: "Brightness"
-          valueText: Math.round(slider.liveValue) + "%"
+        SliderRow {
+          label: "BRIGHT"
+          valueText: Math.round(brightSlider.liveValue) + "%"
           LookSlider {
-            id: slider
-            width: parent.width
-            height: Style.space(30)
-            color: root.dotHex
+            id: brightSlider
+            anchors.fill: parent
+            color: root.accent
             minimum: 20; maximum: 200; step: 5
             value: root.dots ? Math.round(root.dots.brightness / 2.6 * 100) : 100
             onMoved: function(v) { root.setDots("brightness", v / 100 * 2.6) }
@@ -324,15 +317,13 @@ BarWidget {
             onRightClicked: { root.setDots("brightness", 2.6); root.save("dotBrightness", 2.6) }
           }
         }
-
-        LookRow {
-          label: "Cursor glow"
-          valueText: Math.round(glowSlider.liveValue) === 0 ? "off" : Math.round(glowSlider.liveValue) + "%"
+        SliderRow {
+          label: "GLOW"
+          valueText: Math.round(glowSlider.liveValue) === 0 ? "OFF" : Math.round(glowSlider.liveValue) + "%"
           LookSlider {
             id: glowSlider
-            width: parent.width
-            height: Style.space(30)
-            color: root.dotHex
+            anchors.fill: parent
+            color: root.accent
             minimum: 0; maximum: 100; step: 5
             value: root.dots ? Math.round(root.dots.glow * 100) : 35
             onMoved: function(v) { root.setDots("glow", v / 100) }
@@ -340,18 +331,16 @@ BarWidget {
             onRightClicked: { root.setDots("glow", 0.35); root.save("dotGlow", 0.35) }
           }
         }
-
-        LookRow {
-          label: "Waves"
-          valueText: !root.dots || !root.dots.animationsOn ? "needs animations"
-            : (Math.round(wavesSlider.liveValue) === 0 ? "off" : Math.round(wavesSlider.liveValue) + "%")
+        SliderRow {
+          label: "WAVES"
+          valueText: !root.dots || !root.dots.animationsOn ? "--"
+            : (Math.round(wavesSlider.liveValue) === 0 ? "OFF" : Math.round(wavesSlider.liveValue) + "%")
           LookSlider {
             id: wavesSlider
-            width: parent.width
-            height: Style.space(30)
-            color: root.dotHex
+            anchors.fill: parent
+            color: root.accent
             enabled: root.dots && root.dots.animationsOn
-            opacity: enabled ? 1 : 0.4
+            opacity: enabled ? 1 : 0.3
             minimum: 0; maximum: 100; step: 5
             value: root.dots ? Math.round(root.dots.waves * 100) : 0
             onMoved: function(v) { root.setDots("waves", v / 100) }
@@ -359,53 +348,38 @@ BarWidget {
             onRightClicked: { root.setDots("waves", 0); root.save("dotWaves", 0) }
           }
         }
-
-        Text {
-          visible: root.dots && !root.dots.animationsOn
-          width: parent.width
-          wrapMode: Text.WordWrap
-          textFormat: Text.PlainText
-          text: "Waves follow Omarchy's animations setting, which is off (omarchy toggle animations). Moving waves redraw the wallpaper all the time."
-          color: root.dim
-          font.family: root.face
-          font.pixelSize: Style.font.caption
-        }
       }
 
-      PanelSeparator { foreground: root.ink }
+      Chip {
+        width: parent.width
+        visible: root.dots !== null
+        text: "ANIMATIONS  " + (root.dots && root.dots.animationsOn ? "ON" : "OFF")
+        lit: root.dots && root.dots.animationsOn
+        onClicked: root.toggleAnimations()
+      }
+
+      GlowLine {}
 
       // ------------------------------------------------------------- windows
-      PanelSectionHeader { text: "WINDOW"; foreground: root.ink; fontFamily: root.face }
-
-      Text {
-        visible: !root.fadeReady
-        width: parent.width
-        wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        text: root.fade ? "Focus a window to change its transparency." : "Needs the OmaFade plugin."
-        color: root.dim
-        font.family: root.face
-        font.pixelSize: Style.font.caption
-      }
+      Caption { text: root.fade ? "FOCUS A WINDOW" : "OMAFADE PLUGIN NOT FOUND"; visible: !root.fadeReady }
 
       Column {
         visible: root.fadeReady
         width: parent.width
-        spacing: Style.space(8)
+        spacing: Style.space(7)
 
-        LookRow {
-          label: root.fade ? (root.fade.classText || "Window") : "Window"
-          valueText: root.video ? "video, kept solid" : (root.fade && root.fade.opaque ? "opaque"
+        SliderRow {
+          label: root.fade ? (root.fade.classText || "WINDOW").toUpperCase() : "WINDOW"
+          valueText: root.video ? "VIDEO" : (root.fade && root.fade.opaque ? "SOLID"
             : Math.round(opacitySlider.dragging ? opacitySlider.liveValue : (root.fade ? root.fade.level : 100)) + "%")
           LookSlider {
             id: opacitySlider
-            width: parent.width
-            height: Style.space(30)
+            anchors.fill: parent
             color: root.ink
             minimum: 15; maximum: 100; step: 1
             value: root.fade ? root.fade.level : 100
             enabled: !root.video
-            opacity: root.video || (root.fade && root.fade.opaque) ? 0.45 : 1
+            opacity: root.video || (root.fade && root.fade.opaque) ? 0.4 : 1
             onMoved: function(v) { root.setLevel(v) }
             onReleased: function(v) { root.setLevel(v) }
             onRightClicked: root.send(root.fadeId, "reset")
@@ -414,109 +388,142 @@ BarWidget {
 
         Row {
           width: parent.width
-          spacing: Style.space(6)
+          spacing: Style.space(4)
           Repeater {
             model: [100, 90, 80, 70, 50]
-            Button {
+            Chip {
               required property int modelData
-              width: (parent.width - Style.space(6) * 4) / 5
+              width: (parent.width - Style.space(4) * 4) / 5
               text: String(modelData)
-              bordered: true
               enabled: !root.video
-              selected: root.fade && !root.fade.opaque && root.fade.level === modelData
-              foreground: root.ink
-              fontFamily: root.face
-              fontSize: Style.font.body
-              horizontalPadding: Style.space(4)
+              lit: root.fade && !root.fade.opaque && root.fade.level === modelData
               onClicked: root.setLevel(modelData)
             }
           }
         }
 
-        Toggle {
-          width: parent.width
-          label: "Borderless everywhere"
-          description: "Every window on every workspace, new ones too."
-          checked: root.fade ? root.fade.globalBorderless : false
-          foreground: root.ink
-          fontFamily: root.face
-          titleSize: Style.font.body
-          descriptionSize: Style.font.caption
-          onClicked: if (root.fade) { root.send(root.fadeId, "borderlessall"); var c = Object.assign({}, root.fade); c.globalBorderless = !c.globalBorderless; root.fade = c }
-        }
-
         Row {
           width: parent.width
-          spacing: Style.space(8)
-          Button {
-            width: (parent.width - Style.space(8)) / 2
-            text: "This level on all windows"
-            bordered: true
-            foreground: root.ink
-            fontFamily: root.face
-            fontSize: Style.font.bodySmall
+          spacing: Style.space(4)
+          Chip {
+            width: (parent.width - Style.space(4) * 2) / 3
+            text: "BORDERLESS"
+            lit: root.fade && root.fade.globalBorderless
+            onClicked: if (root.fade) { root.send(root.fadeId, "borderlessall"); var c = Object.assign({}, root.fade); c.globalBorderless = !c.globalBorderless; root.fade = c }
+          }
+          Chip {
+            width: (parent.width - Style.space(4) * 2) / 3
+            text: "ALL " + (root.fade ? root.fade.level : 100)
             onClicked: if (root.fade) root.send(root.fadeId, "all", root.fade.level)
           }
-          Button {
-            width: (parent.width - Style.space(8)) / 2
-            text: "All solid"
-            bordered: true
-            foreground: root.ink
-            fontFamily: root.face
-            fontSize: Style.font.bodySmall
+          Chip {
+            width: (parent.width - Style.space(4) * 2) / 3
+            text: "ALL SOLID"
             onClicked: root.send(root.fadeId, "clear")
           }
-        }
-
-        Text {
-          width: parent.width
-          wrapMode: Text.WordWrap
-          textFormat: Text.PlainText
-          text: "Videos always stay solid."
-          color: root.dim
-          font.family: root.face
-          font.pixelSize: Style.font.caption
         }
       }
     }
   }
 
-  // A labelled slider row: name on the left, value on the right, slider below.
-  component LookRow: Column {
-    id: lookRow
+  // ------------------------------------------------------------- components
+  component Caption: Text {
+    width: parent ? parent.width : 0
+    textFormat: Text.PlainText
+    color: root.dim
+    font.family: root.face
+    font.pixelSize: Style.font.caption - 1
+    font.letterSpacing: 1.5
+    elide: Text.ElideRight
+  }
+
+  // A hairline that fades out at both ends, in the dot colour.
+  component GlowLine: Rectangle {
+    width: parent ? parent.width : 0
+    height: 1
+    gradient: Gradient {
+      orientation: Gradient.Horizontal
+      GradientStop { position: 0.0; color: "transparent" }
+      GradientStop { position: 0.5; color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55) }
+      GradientStop { position: 1.0; color: "transparent" }
+    }
+  }
+
+  // label | slider | value, on one line.
+  component SliderRow: Item {
+    id: sliderRow
     property string label: ""
     property string valueText: ""
-    default property alias content: holder.data
+    default property alias content: slot.data
     width: parent ? parent.width : 0
-    spacing: Style.space(2)
-    Item {
-      width: parent.width
-      implicitHeight: rowLabel.implicitHeight
-      Text {
-        id: rowLabel
-        anchors.left: parent.left
-        width: parent.width * 0.6
-        textFormat: Text.PlainText
-        text: lookRow.label
-        color: root.ink
-        font.family: root.face
-        font.pixelSize: Style.font.body
-        elide: Text.ElideRight
-      }
-      Text {
-        anchors.right: parent.right
-        textFormat: Text.PlainText
-        text: lookRow.valueText
-        color: root.dim
-        font.family: root.face
-        font.pixelSize: Style.font.caption
-        font.bold: true
-      }
+    implicitHeight: Style.space(18)
+    Text {
+      id: rowLabel
+      width: root.labelWidth
+      anchors.verticalCenter: parent.verticalCenter
+      textFormat: Text.PlainText
+      text: sliderRow.label
+      color: root.ink
+      font.family: root.face
+      font.pixelSize: Style.font.caption - 1
+      font.letterSpacing: 1.2
+      elide: Text.ElideRight
     }
     Item {
-      id: holder
-      width: parent.width
-      implicitHeight: childrenRect.height
+      id: slot
+      anchors.left: rowLabel.right
+      anchors.right: rowValue.left
+      anchors.leftMargin: Style.space(6)
+      anchors.rightMargin: Style.space(6)
+      height: parent.height
+    }
+    Text {
+      id: rowValue
+      width: root.valueWidth
+      anchors.right: parent.right
+      anchors.verticalCenter: parent.verticalCenter
+      horizontalAlignment: Text.AlignRight
+      textFormat: Text.PlainText
+      text: sliderRow.valueText
+      color: root.dim
+      font.family: root.face
+      font.pixelSize: Style.font.caption - 1
+      font.bold: true
+    }
+  }
+
+  // A small outlined chip: lit outline and text when on, glow on hover.
+  component Chip: Rectangle {
+    id: chip
+    property string text: ""
+    property bool lit: false
+    signal clicked()
+    implicitHeight: Style.space(20)
+    radius: Style.space(3)
+    color: chipMouse.containsMouse && chip.enabled ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10) : "transparent"
+    border.width: 1
+    border.color: chip.lit ? root.accent : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, chipMouse.containsMouse ? 0.45 : 0.22)
+    opacity: chip.enabled ? 1 : 0.35
+    Text {
+      anchors.centerIn: parent
+      width: parent.width - Style.space(6)
+      horizontalAlignment: Text.AlignHCenter
+      textFormat: Text.PlainText
+      text: chip.text
+      color: chip.lit ? root.accent : root.ink
+      font.family: root.face
+      font.pixelSize: Style.font.caption - 1
+      font.letterSpacing: 1
+      font.bold: chip.lit
+      elide: Text.ElideRight
+    }
+    MouseArea {
+      id: chipMouse
+      anchors.fill: parent
+      hoverEnabled: true
+      enabled: chip.enabled
+      cursorShape: Qt.PointingHandCursor
+      onClicked: chip.clicked()
     }
   }
 }

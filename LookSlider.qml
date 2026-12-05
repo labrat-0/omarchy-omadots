@@ -2,8 +2,9 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 
-// Fat track and a full-height grab area (shared with OmaFade). The stock
-// panel slider is a hairline, which is hard to hit inside the bar.
+// A thin neon slider: a hairline track, a lit segment with a soft glow under
+// it, and a small ringed knob. The grab area is the full row height, so it
+// stays easy to hit even though it looks slim.
 Item {
   id: root
 
@@ -20,66 +21,68 @@ Item {
   signal released(real value)
   signal rightClicked()
 
-  implicitWidth: Style.space(168)
-  implicitHeight: Style.space(28)
+  implicitWidth: Style.space(120)
+  implicitHeight: Style.space(18)
 
   readonly property real range: Math.max(0.0001, maximum - minimum)
   readonly property real progress: Math.max(0, Math.min(1, (liveValue - minimum) / range))
-  readonly property real knobSize: Math.max(14, Math.round(Math.min(width, height) * 0.62))
-  readonly property real trackHeight: Math.max(6, Math.round(height * 0.30))
+  readonly property real knob: Style.space(9)
   readonly property bool hot: mouseArea.containsMouse || dragging
 
   onValueChanged: if (!dragging) liveValue = value
 
   function snap(raw) {
-    var next = raw
-    if (integer) next = Math.round(next)
+    var next = integer ? Math.round(raw) : raw
     var stride = Math.max(1, step)
     if (stride > 1) next = Math.round(next / stride) * stride
     return Math.max(minimum, Math.min(maximum, next))
   }
 
   Item {
-    id: trackHost
+    id: track
     anchors.left: parent.left
     anchors.right: parent.right
     anchors.verticalCenter: parent.verticalCenter
-    anchors.leftMargin: root.knobSize / 2
-    anchors.rightMargin: root.knobSize / 2
-    height: root.trackHeight
+    anchors.leftMargin: root.knob / 2
+    anchors.rightMargin: root.knob / 2
+    height: 2
 
+    Rectangle { anchors.fill: parent; radius: 1; color: root.color; opacity: 0.18 }
+    // Glow under the lit part, then the lit line itself.
     Rectangle {
-      anchors.fill: parent
-      radius: height / 2
+      width: Math.max(0, parent.width * root.progress)
+      height: 6
+      anchors.verticalCenter: parent.verticalCenter
+      radius: 3
       color: root.color
-      opacity: 0.55
+      opacity: root.hot ? 0.28 : 0.16
     }
-
     Rectangle {
-      width: Math.max(height, parent.width * root.progress)
+      width: Math.max(0, parent.width * root.progress)
       height: parent.height
-      radius: height / 2
+      radius: 1
       color: root.color
     }
   }
 
   Rectangle {
-    width: root.knobSize
-    height: root.knobSize
+    width: root.knob
+    height: root.knob
     radius: width / 2
-    color: root.color
-    border.color: "#1a1a1a"
+    color: "#0a0a0b"
+    border.color: root.color
     border.width: 2
     anchors.verticalCenter: parent.verticalCenter
-    x: {
-      var travel = trackHost.width
-      var pos = trackHost.x + travel * root.progress - width / 2
-      return Math.max(0, Math.min(root.width - width, pos))
-    }
-
-    Behavior on x {
-      enabled: !root.dragging
-      NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic }
+    x: track.x + track.width * root.progress - width / 2
+    scale: root.hot ? 1.15 : 1
+    Rectangle {
+      anchors.centerIn: parent
+      width: parent.width * 2.2
+      height: width
+      radius: width / 2
+      color: root.color
+      opacity: root.hot ? 0.18 : 0
+      z: -1
     }
   }
 
@@ -92,39 +95,32 @@ Item {
     preventStealing: true
 
     function valueFromX(x) {
-      var local = x - trackHost.x
-      var clamped = Math.max(0, Math.min(trackHost.width, local))
-      var raw = root.minimum + (clamped / Math.max(1, trackHost.width)) * root.range
-      return root.snap(raw)
+      var local = Math.max(0, Math.min(track.width, x - track.x))
+      return root.snap(root.minimum + local / Math.max(1, track.width) * root.range)
     }
 
     onPressed: function(mouse) {
       if (mouse.button !== Qt.LeftButton) return
       root.dragging = true
-      var next = valueFromX(mouse.x)
-      root.liveValue = next
-      root.moved(next)
+      root.liveValue = valueFromX(mouse.x)
+      root.moved(root.liveValue)
     }
     onPositionChanged: function(mouse) {
       if (!root.dragging) return
-      var next = valueFromX(mouse.x)
-      root.liveValue = next
-      root.moved(next)
+      root.liveValue = valueFromX(mouse.x)
+      root.moved(root.liveValue)
     }
     onReleased: function(mouse) {
       if (mouse.button !== Qt.LeftButton) return
       root.dragging = false
       root.released(root.liveValue)
     }
-    onClicked: function(mouse) {
-      if (mouse.button === Qt.RightButton) root.rightClicked()
-    }
+    onClicked: function(mouse) { if (mouse.button === Qt.RightButton) root.rightClicked() }
     onWheel: function(wheel) {
       if (wheel.angleDelta.y === 0) return
-      var next = root.snap(root.liveValue + (wheel.angleDelta.y > 0 ? root.step : -root.step))
-      root.liveValue = next
-      root.moved(next)
-      root.released(next)
+      root.liveValue = root.snap(root.liveValue + (wheel.angleDelta.y > 0 ? root.step : -root.step))
+      root.moved(root.liveValue)
+      root.released(root.liveValue)
       wheel.accepted = true
     }
   }
