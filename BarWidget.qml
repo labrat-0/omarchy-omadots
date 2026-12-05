@@ -436,7 +436,7 @@ BarWidget {
           width: parent.width
           spacing: Style.space(4)
           Repeater {
-            model: [100, 90, 80, 70, 50]
+            model: [100, 80, 70, 60, 40]
             Chip {
               required property int modelData
               width: (parent.width - Style.space(4) * 4) / 5
