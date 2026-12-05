@@ -2,6 +2,10 @@
 
 One small panel for how your Omarchy desktop looks.
 
+<p align="center"><img src="demo.webp" alt="OmaDots switching colors: the dot clusters, the panel accent and the whole wallpaper change together" width="540"></p>
+
+[Watch the full-quality clip (demo.mp4)](demo.mp4)
+
 - **Dots** ([Dot Matrice](https://github.com/labrat-0/omarchy-dot-matrice)): color by name,
   density (fine, normal, wide), brightness (dims grid and trail together) and the trail glow.
   Right-click the colors for a color per workspace.
