@@ -11,6 +11,10 @@
 
 # OmaDots
 
+> **OmaDots is now part of [Dot Matrice](https://github.com/labrat-0/omarchy-dot-matrice).** The
+> panel is built into Dot Matrice 1.2.0 as its bar widget; install that instead. This repository is
+> archived.
+
 One small panel for how your Omarchy desktop looks.
 
 <p align="center"><img src="in-action.webp" alt="OmaDots in use: an editor and a browser at 70% opacity with the dot grid glowing through them, the cursor trail, and the OmaDots panel in teal" width="760"></p>
