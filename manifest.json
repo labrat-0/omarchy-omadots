@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "labrat.omalook",
+  "name": "OmaLook",
+  "version": "0.1.0",
+  "author": "mick 'labrat' donahue",
+  "license": "MIT",
+  "description": "One panel for how the desktop looks: Dot Matrice colour, brightness, cursor glow and waves, and OmaFade window transparency and borders.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "OmaLook",
+    "description": "Dots and window transparency in one panel.",
+    "category": "Appearance",
+    "allowMultiple": false,
+    "defaultSection": "centerEnd",
+    "defaults": { "dotBrightness": 2.6, "dotGlow": 0.35, "dotWaves": 0 }
+  }
+}
