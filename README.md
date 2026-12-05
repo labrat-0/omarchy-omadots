@@ -3,12 +3,11 @@
 One small panel for how your Omarchy desktop looks.
 
 - **Dots** ([Dot Matrice](https://github.com/labrat-0/omarchy-dot-matrice)): colour by name,
-  density (fine, normal, wide), brightness, cursor glow, waves, and a colour per workspace.
+  density (fine, normal, wide), brightness (dims grid and trail together) and the trail glow.
+  Right-click the colours for a colour per workspace.
 - **Window** ([OmaFade](https://github.com/labrat-0/omarchy-omafade)): opacity of the focused
-  window, presets, borderless everywhere, one level on all windows, all solid. Video apps and
-  sites always stay solid.
-- **Animations**: Omarchy's own animations switch, so you do not need a terminal for it. Waves
-  follow it.
+  window; ALL sets every open window and every new one to that level, BORDERLESS drops borders
+  everywhere, SOLID puts everything back. Video apps and sites always stay solid.
 
 OmaDots holds no copy of either plugin. It drives them through their command interfaces
 (`omarchy-shell <target> <command>`), because Omarchy lets a plugin reach only its own service.
@@ -29,7 +28,7 @@ slider to reset it.
 
 ## What it saves
 
-The dot settings (`dotBrightness`, `dotGlow`, `dotWaves`, `dotDensity`, `dotWorkspaceColors`)
+The dot settings (`dotBrightness`, `dotGlowStrength`, `dotDensity`, `dotWorkspaceColors`)
 live in its own bar entry in `~/.config/omarchy/shell.json`, written through the shell's own
 settings API, and are sent to the wallpaper when the shell starts. It writes no other files.
 
