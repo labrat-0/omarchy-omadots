@@ -130,7 +130,7 @@ BarWidget {
     pushedSaved = true
     setDots("brightness", savedNumber("dotBrightness", 2.6, 0.5, 5))
     setDots("glow", savedNumber("dotGlow", 0.35, 0, 1))
-    setDots("glowStrength", savedNumber("dotGlowStrength", 0.35, 0, 1))
+    setDots("glowStrength", savedNumber("dotGlowStrength", 0.5, 0, 1))
     setDots("waves", savedNumber("dotWaves", 0, 0, 1))
     var density = String(setting("dotDensity", "normal"))
     if (density !== "normal") setDensity(density)
@@ -382,10 +382,10 @@ BarWidget {
             anchors.fill: parent
             color: root.accent
             minimum: 0; maximum: 100; step: 5
-            value: root.dots ? Math.round(root.dots.glowStrength * 100) : 35
+            value: root.dots ? Math.round(root.dots.glowStrength * 100) : 50
             onMoved: function(v) { root.setDots("glowStrength", v / 100) }
             onReleased: function(v) { root.setDots("glowStrength", v / 100); root.persist() }
-            onRightClicked: { root.setDots("glowStrength", 0.35); root.persist() }
+            onRightClicked: { root.setDots("glowStrength", 0.5); root.persist() }
           }
         }
         SliderRow {
@@ -476,6 +476,13 @@ BarWidget {
           }
         }
 
+        // What a window that opens next will get: set by ALL, cleared by ALL SOLID.
+        Caption {
+          text: root.fade && root.fade.defaultLevel > 0
+            ? "NEW WINDOWS OPEN AT " + root.fade.defaultLevel + "%"
+            : "NEW WINDOWS OPEN SOLID  ·  ALL SETS THEM TOO"
+          color: root.fade && root.fade.defaultLevel > 0 ? root.accent : root.dim
+        }
         Row {
           width: parent.width
           spacing: Style.space(4)
