@@ -128,9 +128,11 @@ BarWidget {
   function pushSaved() {
     if (!dots || pushedSaved) return
     pushedSaved = true
-    // Brightness is a 0.2-1 master level now; older saves (up to 5) clamp to 1.
+    // Brightness is a 0.2-1 master level; older saves (up to 5) clamp to 1.
     setDots("brightness", savedNumber("dotBrightness", 1, 0.2, 1))
+    setDots("glow", savedNumber("dotGlow", 0.25, 0, 1))
     setDots("glowStrength", savedNumber("dotGlowStrength", 0.5, 0, 1))
+    setDots("waves", savedNumber("dotWaves", 0, 0, 1))
     var density = String(setting("dotDensity", "normal"))
     if (density !== "normal") setDensity(density)
     if (setting("dotWorkspaceColors", false) === true) setDotsOption("workspaceColors", "setWorkspaceColors", true)
@@ -142,7 +144,9 @@ BarWidget {
     if (!dots || !api || typeof api.updateEntryInline !== "function") return
     api.updateEntryInline("labrat.omadots", {
       dotBrightness: Math.round(dots.brightness * 100) / 100,
+      dotGlow: Math.round(dots.glow * 100) / 100,
       dotGlowStrength: Math.round(dots.glowStrength * 100) / 100,
+      dotWaves: Math.round(dots.waves * 100) / 100,
       dotDensity: dots.density,
       dotWorkspaceColors: dots.workspaceColors === true
     })
@@ -223,6 +227,15 @@ BarWidget {
     onPressed: function(buttonCode) { root.toggle() }
   }
 
+  // Omarchy's own animations switch (Hyprland animations, blur, shadows).
+  // Waves follow it; the button saves opening a terminal.
+  function toggleAnimations() {
+    if (!dots) return
+    var on = !dots.animationsOn
+    Quickshell.execDetached(["omarchy", "toggle", "animations", on ? "on" : "off"])
+    var c = Object.assign({}, dots); c.animationsOn = on; dots = c
+  }
+
   readonly property real labelWidth: Style.space(52)
   readonly property real valueWidth: Style.space(34)
   readonly property color accent: dotsReady ? dotHex : ink
@@ -240,7 +253,7 @@ BarWidget {
     Column {
       id: column
       width: parent.width
-      spacing: Style.space(8)
+      spacing: Style.space(7)
 
       // ---------------------------------------------------------------- head
       Item {
@@ -262,8 +275,7 @@ BarWidget {
           width: parent.width - headTitle.width - Style.space(10)
           horizontalAlignment: Text.AlignRight
           textFormat: Text.PlainText
-          text: ((root.dotsReady ? (colorRow.hovered || root.dots.colorName).replace(/-/g, " ") : "")
-                 + (root.dotsReady && root.dots.workspaceColors ? " · PER WORKSPACE" : "")
+          text: ((root.dotsReady ? root.dots.colorName.replace(/-/g, " ") : "")
                  + (root.dotsReady && root.fadeReady ? " · " : "")
                  + (root.fadeReady ? (root.video ? "video" : (root.fade.opaque ? "solid" : root.fade.level + "%")) : "")).toUpperCase()
           color: root.accent
@@ -276,31 +288,32 @@ BarWidget {
       GlowLine {}
 
       // ---------------------------------------------------------------- dots
+      SectionHead { title: "DOTS"; index: "01" }
       Caption { text: root.dots ? "SWITCH TO DOT MATRICE TO USE DOTS" : "DOT MATRICE PLUGIN NOT FOUND"; visible: !root.dotsReady }
 
       Column {
         visible: root.dotsReady
         width: parent.width
-        spacing: Style.space(8)
+        spacing: Style.space(7)
 
-        // Colours: click to pick; right-click toggles a colour per workspace.
+        // Swatches share the full width: equal cells, centred, each dot and its
+        // glow kept inside its own cell so nothing spills past the edges.
         Row {
-          id: colorRow
-          property string hovered: ""
+          id: swatchRow
           readonly property var names: root.dots && root.dots.palette ? Object.keys(root.dots.palette) : []
           readonly property real cell: names.length ? Math.floor(parent.width / names.length) : 0
           anchors.horizontalCenter: parent.horizontalCenter
           Repeater {
-            model: colorRow.names
+            model: swatchRow.names
             Item {
               id: swatch
               required property string modelData
               readonly property bool current: root.dots && root.dots.colorName === modelData
               readonly property color tone: root.dots ? root.dots.palette[modelData] : "white"
-              readonly property real size: Math.min(colorRow.cell - 2, Style.space(18))
-              width: colorRow.cell
+              readonly property real size: Math.min(swatchRow.cell - 2, Style.space(18))
+              width: swatchRow.cell
               height: size
-              Rectangle {
+              Rectangle {   // glow behind the current or hovered colour
                 anchors.centerIn: parent
                 width: swatch.size; height: width; radius: width / 2
                 color: swatch.tone
@@ -324,28 +337,28 @@ BarWidget {
                 id: swatchMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
-                onClicked: function(mouse) {
-                  if (!root.dots) return
-                  if (mouse.button === Qt.RightButton) {
-                    root.setDotsOption("workspaceColors", "setWorkspaceColors", !root.dots.workspaceColors)
-                    return
-                  }
-                  root.send(root.dotsId, "setColor", swatch.modelData)
-                  var c = Object.assign({}, root.dots); c.colorName = swatch.modelData; root.dots = c
-                }
-                onEntered: colorRow.hovered = swatch.modelData
-                onExited: if (colorRow.hovered === swatch.modelData) colorRow.hovered = ""
+                onClicked: if (root.dots) { root.send(root.dotsId, "setColor", swatch.modelData); var c = Object.assign({}, root.dots); c.colorName = swatch.modelData; root.dots = c }
+                onEntered: colorName.hovered = swatch.modelData
+                onExited: if (colorName.hovered === swatch.modelData) colorName.hovered = ""
               }
             }
           }
         }
 
+        Caption { id: colorName; property string hovered: ""; text: (hovered || (root.dots ? root.dots.colorName : "")).replace(/-/g, " ").toUpperCase(); color: root.accent }
+
         Segmented {
           options: ["fine", "normal", "wide"]
           current: root.dots ? root.dots.density : "normal"
           onPicked: function(name) { root.setDensity(name) }
+        }
+
+        Chip {
+          width: parent.width
+          text: "COLOUR PER WORKSPACE  " + (root.dots && root.dots.workspaceColors ? "ON" : "OFF")
+          lit: root.dots && root.dots.workspaceColors
+          onClicked: if (root.dots) root.setDotsOption("workspaceColors", "setWorkspaceColors", !root.dots.workspaceColors)
         }
 
         SliderRow {
@@ -376,17 +389,59 @@ BarWidget {
             onRightClicked: { root.setDots("glowStrength", 0.5); root.persist() }
           }
         }
+        SliderRow {
+          label: "SIZE"
+          valueText: Math.round(sizeSlider.liveValue) + "%"
+          LookSlider {
+            id: sizeSlider
+            anchors.fill: parent
+            color: root.accent
+            enabled: root.dots && root.dots.glowStrength > 0
+            opacity: enabled ? 1 : 0.3
+            minimum: 0; maximum: 100; step: 5
+            value: root.dots ? Math.round(root.dots.glow * 100) : 25
+            onMoved: function(v) { root.setDots("glow", v / 100) }
+            onReleased: function(v) { root.setDots("glow", v / 100); root.persist() }
+            onRightClicked: { root.setDots("glow", 0.25); root.persist() }
+          }
+        }
+        SliderRow {
+          label: "WAVES"
+          valueText: !root.dots || !root.dots.animationsOn ? "--"
+            : (Math.round(wavesSlider.liveValue) === 0 ? "OFF" : Math.round(wavesSlider.liveValue) + "%")
+          LookSlider {
+            id: wavesSlider
+            anchors.fill: parent
+            color: root.accent
+            enabled: root.dots && root.dots.animationsOn
+            opacity: enabled ? 1 : 0.3
+            minimum: 0; maximum: 100; step: 5
+            value: root.dots ? Math.round(root.dots.waves * 100) : 0
+            onMoved: function(v) { root.setDots("waves", v / 100) }
+            onReleased: function(v) { root.setDots("waves", v / 100); root.save("dotWaves", v / 100) }
+            onRightClicked: { root.setDots("waves", 0); root.save("dotWaves", 0) }
+          }
+        }
+      }
+
+      Chip {
+        width: parent.width
+        visible: root.dots !== null
+        text: "ANIMATIONS  " + (root.dots && root.dots.animationsOn ? "ON" : "OFF")
+        lit: root.dots && root.dots.animationsOn
+        onClicked: root.toggleAnimations()
       }
 
       GlowLine {}
 
       // ------------------------------------------------------------- windows
+      SectionHead { title: "WINDOW"; index: "02" }
       Caption { text: root.fade ? "FOCUS A WINDOW" : "OMAFADE PLUGIN NOT FOUND"; visible: !root.fadeReady }
 
       Column {
         visible: root.fadeReady
         width: parent.width
-        spacing: Style.space(8)
+        spacing: Style.space(7)
 
         SliderRow {
           label: "OPACITY"
@@ -409,10 +464,38 @@ BarWidget {
         Row {
           width: parent.width
           spacing: Style.space(4)
+          Repeater {
+            model: [100, 80, 70, 60, 40]
+            Chip {
+              required property int modelData
+              width: (parent.width - Style.space(4) * 4) / 5
+              text: String(modelData)
+              enabled: !root.video
+              lit: root.fade && !root.fade.opaque && root.fade.level === modelData
+              onClicked: root.setLevel(modelData)
+            }
+          }
+        }
+
+        // What a window that opens next will get: set by ALL, cleared by ALL SOLID.
+        Caption {
+          text: root.fade && root.fade.defaultLevel > 0
+            ? "NEW WINDOWS OPEN AT " + root.fade.defaultLevel + "%"
+            : "NEW WINDOWS OPEN SOLID  ·  ALL SETS THEM TOO"
+          color: root.fade && root.fade.defaultLevel > 0 ? root.accent : root.dim
+        }
+        Row {
+          width: parent.width
+          spacing: Style.space(4)
           Chip {
-            // Every open window and every window opened afterwards; lit while
-            // new windows follow it.
             width: (parent.width - Style.space(4) * 2) / 3
+            text: "BORDERLESS"
+            lit: root.fade && root.fade.globalBorderless
+            onClicked: if (root.fade) { root.send(root.fadeId, "borderlessall"); var c = Object.assign({}, root.fade); c.globalBorderless = !c.globalBorderless; root.fade = c }
+          }
+          Chip {
+            width: (parent.width - Style.space(4) * 2) / 3
+            // Applies to every open window and to windows opened afterwards.
             text: "ALL " + (root.fade ? root.fade.level : 100)
             lit: root.fade && root.fade.defaultLevel > 0 && root.fade.defaultLevel === root.fade.level
             onClicked: if (root.fade) {
@@ -422,13 +505,7 @@ BarWidget {
           }
           Chip {
             width: (parent.width - Style.space(4) * 2) / 3
-            text: "BORDERLESS"
-            lit: root.fade && root.fade.globalBorderless
-            onClicked: if (root.fade) { root.send(root.fadeId, "borderlessall"); var c = Object.assign({}, root.fade); c.globalBorderless = !c.globalBorderless; root.fade = c }
-          }
-          Chip {
-            width: (parent.width - Style.space(4) * 2) / 3
-            text: "SOLID"
+            text: "ALL SOLID"
             onClicked: {
               root.send(root.fadeId, "clear")
               if (root.fade) { var c = Object.assign({}, root.fade); c.defaultLevel = 0; c.level = 100; root.fade = c }
@@ -440,6 +517,33 @@ BarWidget {
   }
 
   // ------------------------------------------------------------- components
+  // HUD-style section head: spaced caps, a faint index on the right.
+  component SectionHead: Item {
+    property string title: ""
+    property string index: ""
+    width: parent ? parent.width : 0
+    implicitHeight: headLabel.implicitHeight
+    Text {
+      id: headLabel
+      textFormat: Text.PlainText
+      text: parent.title
+      color: root.dim
+      font.family: root.face
+      font.pixelSize: Style.font.caption - 2
+      font.letterSpacing: 2.5
+    }
+    Text {
+      anchors.right: parent.right
+      anchors.verticalCenter: headLabel.verticalCenter
+      textFormat: Text.PlainText
+      text: parent.index
+      color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55)
+      font.family: root.face
+      font.pixelSize: Style.font.caption - 2
+      font.letterSpacing: 1.5
+    }
+  }
+
   // One joined control with a lit segment.
   component Segmented: Rectangle {
     id: seg
