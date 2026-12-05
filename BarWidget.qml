@@ -39,14 +39,15 @@ BarWidget {
     var palette = ({})
     for (var k in d.palette) if (/^[a-z-]{1,24}$/.test(k) && /^#[0-9a-f]{6}$/i.test(String(d.palette[k]))) palette[k] = d.palette[k]
     var next = {
-      brightness: num(d.brightness, 2.6, 0.5, 5), glow: num(d.glow, 0.35, 0, 1), waves: num(d.waves, 0, 0, 1),
+      brightness: num(d.brightness, 2.6, 0.5, 5), glow: num(d.glow, 0.35, 0, 1),
+      glowStrength: num(d.glowStrength, 0.35, 0, 1), waves: num(d.waves, 0, 0, 1),
       density: ["fine", "normal", "wide"].indexOf(d.density) >= 0 ? d.density : "normal",
       workspaceColors: d.workspaceColors === true,
       animationsOn: d.animationsOn === true, themeActive: d.themeActive === true,
       colorName: palette[d.color] ? d.color : "white", palette: palette
     }
     // Keep what the user is dragging; the reply may be from before the drag.
-    if (dots && pendingFor(dotsId)) { next.brightness = dots.brightness; next.glow = dots.glow; next.waves = dots.waves; next.density = dots.density }
+    if (dots && pendingFor(dotsId)) { next.brightness = dots.brightness; next.glow = dots.glow; next.glowStrength = dots.glowStrength; next.waves = dots.waves; next.density = dots.density }
     var first = dots === null
     dots = next
     if (first) pushSaved()
@@ -59,6 +60,7 @@ BarWidget {
       level: Math.round(num(f.level, 100, 1, 100)), opaque: f.opaque === true,
       hasWindow: /^0x[0-9a-f]+$/i.test(String(f.address || "")), targetIsVideo: f.video === true,
       globalBorderless: f.globalBorderless === true,
+      defaultLevel: Math.round(num(f.defaultLevel, 0, 0, 100)),
       classText: String(f.className || "").replace(/[\x00-\x1f]/g, "").slice(0, 48)
     }
     if (fade && pendingFor(fadeId)) next.level = fade.level
@@ -95,7 +97,8 @@ BarWidget {
   function setDots(key, value) {
     if (!dots) return
     var copy = Object.assign({}, dots); copy[key] = value; dots = copy
-    var method = key === "brightness" ? "setBrightness" : key === "glow" ? "setGlow" : "setWaves"
+    var method = key === "brightness" ? "setBrightness" : key === "glow" ? "setGlow"
+      : key === "glowStrength" ? "setGlowStrength" : "setWaves"
     send(dotsId, method, Math.round(value * 100) / 100)
   }
   function setDensity(name) {
@@ -127,6 +130,7 @@ BarWidget {
     pushedSaved = true
     setDots("brightness", savedNumber("dotBrightness", 2.6, 0.5, 5))
     setDots("glow", savedNumber("dotGlow", 0.35, 0, 1))
+    setDots("glowStrength", savedNumber("dotGlowStrength", 0.35, 0, 1))
     setDots("waves", savedNumber("dotWaves", 0, 0, 1))
     var density = String(setting("dotDensity", "normal"))
     if (density !== "normal") setDensity(density)
@@ -140,6 +144,7 @@ BarWidget {
     api.updateEntryInline("labrat.omadots", {
       dotBrightness: Math.round(dots.brightness * 100) / 100,
       dotGlow: Math.round(dots.glow * 100) / 100,
+      dotGlowStrength: Math.round(dots.glowStrength * 100) / 100,
       dotWaves: Math.round(dots.waves * 100) / 100,
       dotDensity: dots.density,
       dotWorkspaceColors: dots.workspaceColors === true
@@ -377,10 +382,26 @@ BarWidget {
             anchors.fill: parent
             color: root.accent
             minimum: 0; maximum: 100; step: 5
+            value: root.dots ? Math.round(root.dots.glowStrength * 100) : 35
+            onMoved: function(v) { root.setDots("glowStrength", v / 100) }
+            onReleased: function(v) { root.setDots("glowStrength", v / 100); root.persist() }
+            onRightClicked: { root.setDots("glowStrength", 0.35); root.persist() }
+          }
+        }
+        SliderRow {
+          label: "SIZE"
+          valueText: Math.round(sizeSlider.liveValue) + "%"
+          LookSlider {
+            id: sizeSlider
+            anchors.fill: parent
+            color: root.accent
+            enabled: root.dots && root.dots.glowStrength > 0
+            opacity: enabled ? 1 : 0.3
+            minimum: 0; maximum: 100; step: 5
             value: root.dots ? Math.round(root.dots.glow * 100) : 35
             onMoved: function(v) { root.setDots("glow", v / 100) }
-            onReleased: function(v) { root.setDots("glow", v / 100); root.save("dotGlow", v / 100) }
-            onRightClicked: { root.setDots("glow", 0.35); root.save("dotGlow", 0.35) }
+            onReleased: function(v) { root.setDots("glow", v / 100); root.persist() }
+            onRightClicked: { root.setDots("glow", 0.35); root.persist() }
           }
         }
         SliderRow {
@@ -466,13 +487,21 @@ BarWidget {
           }
           Chip {
             width: (parent.width - Style.space(4) * 2) / 3
+            // Applies to every open window and to windows opened afterwards.
             text: "ALL " + (root.fade ? root.fade.level : 100)
-            onClicked: if (root.fade) root.send(root.fadeId, "all", root.fade.level)
+            lit: root.fade && root.fade.defaultLevel > 0 && root.fade.defaultLevel === root.fade.level
+            onClicked: if (root.fade) {
+              root.send(root.fadeId, "all", root.fade.level)
+              var c = Object.assign({}, root.fade); c.defaultLevel = c.level >= 100 ? 0 : c.level; root.fade = c
+            }
           }
           Chip {
             width: (parent.width - Style.space(4) * 2) / 3
             text: "ALL SOLID"
-            onClicked: root.send(root.fadeId, "clear")
+            onClicked: {
+              root.send(root.fadeId, "clear")
+              if (root.fade) { var c = Object.assign({}, root.fade); c.defaultLevel = 0; c.level = 100; root.fade = c }
+            }
           }
         }
       }
