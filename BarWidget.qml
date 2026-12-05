@@ -142,7 +142,7 @@ BarWidget {
   function persist() {
     var api = bar && bar.shell
     if (!dots || !api || typeof api.updateEntryInline !== "function") return
-    api.updateEntryInline("labrat.omadots", {
+    api.updateEntryInline("io.github.labrat-0.omadots", {
       dotBrightness: Math.round(dots.brightness * 100) / 100,
       dotGlow: Math.round(dots.glow * 100) / 100,
       dotGlowStrength: Math.round(dots.glowStrength * 100) / 100,
@@ -175,6 +175,31 @@ BarWidget {
     property string target: ""
     onExited: { sender.target = ""; root.pump() }
   }
+
+  // Every command OmaDots runs has a deadline: SIGTERM after `budget`
+  // seconds, SIGKILL two seconds later, then it stops waiting and moves on,
+  // so a stuck call can never block later changes. The outbox itself holds at
+  // most one entry per target and command.
+  component ProcWatch: Timer {
+    id: watch
+    required property var proc
+    property int budget: 3
+    property int ticks: 0
+    signal abandoned()
+    interval: 1000
+    repeat: true
+    running: proc.running
+    onRunningChanged: ticks = 0
+    onTriggered: {
+      ticks += 1
+      if (ticks === budget) proc.signal(15)
+      else if (ticks === budget + 2) proc.signal(9)
+      else if (ticks >= budget + 4) { proc.running = false; watch.abandoned() }
+    }
+  }
+  ProcWatch { proc: dotsPoll }
+  ProcWatch { proc: fadePoll }
+  ProcWatch { proc: sender; onAbandoned: { sender.target = ""; root.pump() } }
   // Once at start (to push the saved look), then every second while open.
   Timer { interval: 1000; repeat: true; running: true; triggeredOnStart: true
           onTriggered: if (root.popupOpen || !root.pushedSaved) root.refresh() }
