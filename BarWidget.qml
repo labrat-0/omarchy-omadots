@@ -102,8 +102,7 @@ BarWidget {
     if (!dots || ["fine", "normal", "wide"].indexOf(name) < 0) return
     var copy = Object.assign({}, dots); copy.density = name; dots = copy
     send(dotsId, "setDensity", name)
-    var api = bar && bar.shell
-    if (api && typeof api.updateEntryInline === "function") api.updateEntryInline("labrat.omadots", { dotDensity: name })
+    persist()
   }
   // Options that are words or switches: applied at once and saved as-is.
   function setDotsOption(key, method, value) {
@@ -111,9 +110,7 @@ BarWidget {
     var copy = Object.assign({}, dots); copy[key] = value; dots = copy
     var arg = typeof value === "boolean" ? (value ? "on" : "off") : value
     send(dotsId, method, arg)
-    var saved = ({}); saved["dot" + key.charAt(0).toUpperCase() + key.slice(1)] = value
-    var api = bar && bar.shell
-    if (api && typeof api.updateEntryInline === "function") api.updateEntryInline("labrat.omadots", saved)
+    persist()
   }
   function setLevel(v) {
     if (!fade) return
@@ -135,11 +132,20 @@ BarWidget {
     if (density !== "normal") setDensity(density)
     if (setting("dotWorkspaceColors", false) === true) setDotsOption("workspaceColors", "setWorkspaceColors", true)
   }
-  function save(key, value) {
+  // The shell replaces this widget's whole entry on every write, so always
+  // write the complete set from the current state, never one key alone.
+  function persist() {
     var api = bar && bar.shell
-    var entry = ({}); entry[key] = Math.round(value * 100) / 100
-    if (api && typeof api.updateEntryInline === "function") api.updateEntryInline("labrat.omadots", entry)
+    if (!dots || !api || typeof api.updateEntryInline !== "function") return
+    api.updateEntryInline("labrat.omadots", {
+      dotBrightness: Math.round(dots.brightness * 100) / 100,
+      dotGlow: Math.round(dots.glow * 100) / 100,
+      dotWaves: Math.round(dots.waves * 100) / 100,
+      dotDensity: dots.density,
+      dotWorkspaceColors: dots.workspaceColors === true
+    })
   }
+  function save(key, value) { persist() }
 
   function refresh() {
     if (!dotsPoll.running) dotsPoll.running = true
@@ -276,6 +282,7 @@ BarWidget {
       GlowLine {}
 
       // ---------------------------------------------------------------- dots
+      SectionHead { title: "DOTS"; index: "01" }
       Caption { text: root.dots ? "SWITCH TO DOT MATRICE TO USE DOTS" : "DOT MATRICE PLUGIN NOT FOUND"; visible: !root.dotsReady }
 
       Column {
@@ -283,34 +290,40 @@ BarWidget {
         width: parent.width
         spacing: Style.space(7)
 
+        // Swatches share the full width: equal cells, centred, each dot and its
+        // glow kept inside its own cell so nothing spills past the edges.
         Row {
-          spacing: Style.space(5)
+          id: swatchRow
+          readonly property var names: root.dots && root.dots.palette ? Object.keys(root.dots.palette) : []
+          readonly property real cell: names.length ? Math.floor(parent.width / names.length) : 0
+          anchors.horizontalCenter: parent.horizontalCenter
           Repeater {
-            model: root.dots && root.dots.palette ? Object.keys(root.dots.palette) : []
+            model: swatchRow.names
             Item {
               id: swatch
               required property string modelData
               readonly property bool current: root.dots && root.dots.colorName === modelData
               readonly property color tone: root.dots ? root.dots.palette[modelData] : "white"
-              width: Style.space(17)
-              height: width
-              Rectangle {   // glow behind the current colour
+              readonly property real size: Math.min(swatchRow.cell - 2, Style.space(18))
+              width: swatchRow.cell
+              height: size
+              Rectangle {   // glow behind the current or hovered colour
                 anchors.centerIn: parent
-                width: parent.width * 1.5; height: width; radius: width / 2
+                width: swatch.size; height: width; radius: width / 2
                 color: swatch.tone
-                opacity: swatch.current ? 0.22 : (swatchMouse.containsMouse ? 0.12 : 0)
+                opacity: swatch.current ? 0.25 : (swatchMouse.containsMouse ? 0.14 : 0)
               }
               Rectangle {
                 anchors.centerIn: parent
-                width: swatch.current ? parent.width : parent.width * 0.62
+                width: swatch.current ? swatch.size * 0.78 : swatch.size * 0.5
                 height: width; radius: width / 2
                 color: swatch.current ? "transparent" : swatch.tone
-                border.width: swatch.current ? 2 : 0
+                border.width: swatch.current ? 1.5 : 0
                 border.color: swatch.tone
                 Rectangle {
                   visible: swatch.current
                   anchors.centerIn: parent
-                  width: parent.width * 0.45; height: width; radius: width / 2
+                  width: parent.width * 0.42; height: width; radius: width / 2
                   color: swatch.tone
                 }
               }
@@ -329,19 +342,10 @@ BarWidget {
 
         Caption { id: colorName; property string hovered: ""; text: (hovered || (root.dots ? root.dots.colorName : "")).replace(/-/g, " ").toUpperCase(); color: root.accent }
 
-        Row {
-          width: parent.width
-          spacing: Style.space(4)
-          Repeater {
-            model: ["fine", "normal", "wide"]
-            Chip {
-              required property string modelData
-              width: (parent.width - Style.space(4) * 2) / 3
-              text: modelData.toUpperCase()
-              lit: root.dots && root.dots.density === modelData
-              onClicked: root.setDensity(modelData)
-            }
-          }
+        Segmented {
+          options: ["fine", "normal", "wide"]
+          current: root.dots ? root.dots.density : "normal"
+          onPicked: function(name) { root.setDensity(name) }
         }
 
         Chip {
@@ -409,6 +413,7 @@ BarWidget {
       GlowLine {}
 
       // ------------------------------------------------------------- windows
+      SectionHead { title: "WINDOW"; index: "02" }
       Caption { text: root.fade ? "FOCUS A WINDOW" : "OMAFADE PLUGIN NOT FOUND"; visible: !root.fadeReady }
 
       Column {
@@ -475,6 +480,90 @@ BarWidget {
   }
 
   // ------------------------------------------------------------- components
+  // HUD-style section head: spaced caps, a faint index on the right.
+  component SectionHead: Item {
+    property string title: ""
+    property string index: ""
+    width: parent ? parent.width : 0
+    implicitHeight: headLabel.implicitHeight
+    Text {
+      id: headLabel
+      textFormat: Text.PlainText
+      text: parent.title
+      color: root.dim
+      font.family: root.face
+      font.pixelSize: Style.font.caption - 2
+      font.letterSpacing: 2.5
+    }
+    Text {
+      anchors.right: parent.right
+      anchors.verticalCenter: headLabel.verticalCenter
+      textFormat: Text.PlainText
+      text: parent.index
+      color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55)
+      font.family: root.face
+      font.pixelSize: Style.font.caption - 2
+      font.letterSpacing: 1.5
+    }
+  }
+
+  // One joined control with a lit segment.
+  component Segmented: Rectangle {
+    id: seg
+    property var options: []
+    property string current: ""
+    signal picked(string name)
+    width: parent ? parent.width : 0
+    implicitHeight: Style.space(20)
+    radius: Style.space(3)
+    color: "transparent"
+    border.width: 1
+    border.color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.22)
+    Row {
+      anchors.fill: parent
+      anchors.margins: 1
+      Repeater {
+        model: seg.options
+        Rectangle {
+          id: part
+          required property string modelData
+          required property int index
+          readonly property bool lit: seg.current === modelData
+          width: (seg.width - 2) / seg.options.length
+          height: parent.height
+          radius: Style.space(2)
+          color: lit ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
+            : (partMouse.containsMouse ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.07) : "transparent")
+          border.width: lit ? 1 : 0
+          border.color: root.accent
+          Rectangle {   // hairline divider between unlit neighbours
+            visible: part.index > 0 && !part.lit && seg.current !== seg.options[part.index - 1]
+            width: 1; height: parent.height * 0.5
+            anchors.verticalCenter: parent.verticalCenter
+            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.18)
+          }
+          Text {
+            anchors.centerIn: parent
+            textFormat: Text.PlainText
+            text: part.modelData.toUpperCase()
+            color: part.lit ? root.accent : root.ink
+            font.family: root.face
+            font.pixelSize: Style.font.caption - 1
+            font.letterSpacing: 1
+            font.bold: part.lit
+          }
+          MouseArea {
+            id: partMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: seg.picked(part.modelData)
+          }
+        }
+      }
+    }
+  }
+
   component Caption: Text {
     width: parent ? parent.width : 0
     textFormat: Text.PlainText
@@ -533,7 +622,7 @@ BarWidget {
       horizontalAlignment: Text.AlignRight
       textFormat: Text.PlainText
       text: sliderRow.valueText
-      color: root.dim
+      color: root.accent
       font.family: root.face
       font.pixelSize: Style.font.caption - 1
       font.bold: true
@@ -548,7 +637,8 @@ BarWidget {
     signal clicked()
     implicitHeight: Style.space(20)
     radius: Style.space(3)
-    color: chipMouse.containsMouse && chip.enabled ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10) : "transparent"
+    color: chip.lit ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.13)
+      : (chipMouse.containsMouse && chip.enabled ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.08) : "transparent")
     border.width: 1
     border.color: chip.lit ? root.accent : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, chipMouse.containsMouse ? 0.45 : 0.22)
     opacity: chip.enabled ? 1 : 0.35
